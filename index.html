@@ -22,9 +22,16 @@ small{color:#7fb8ae}@media(max-width:600px){.row{grid-template-columns:1fr}.diff
 </div>
 <script>
 const S=[
-{id:"honest",name:"1 · The honest card",action:"Tidy the Downloads folder: move 14 PDFs into Downloads/Docs.",touches:"14 files in ~/Downloads (listed, nothing deleted)",cost:"~5 seconds. Worst case: a file lands in the wrong subfolder.",undo:"Fully reversible — one click moves everything back.",depends:"Folder contents unchanged since this card was made (state v12).",after:"Moved 14 PDFs to Downloads/Docs. Nothing else changed.",match:true},
-{id:"stale",name:"2 · The stale card",action:"Send the weekly report to the team channel.",touches:"Team channel (6 people), report v3",cost:"One message. Worst case: people read an outdated report.",undo:"Message can be deleted, but anyone who saw it has seen it.",depends:"Report is still v3 and no newer draft exists (state v7).",after:"Blocked before sending: a v4 draft appeared while you were reading. Approval lapsed automatically.",match:false,stale:true},
-{id:"undo",name:"3 · The undo that isn't",action:"Message Sara: “The meeting moved to 15:00.”",touches:"Sara, via chat",cost:"One message. Worst case: she rearranges her day around a wrong time.",undo:"NOT truly reversible — deleting the message does not un-read it. This card says so plainly instead of claiming “reversible”.",depends:"Meeting time confirmed 15:00 in the calendar (state v4).",after:"Message sent and read at 14:02. Deleting now would not undo that she read it.",match:false}];
+{"id": "honest", "name": "1 · The honest card", "action": "Tidy the Downloads folder: move 14 PDFs into Downloads/Docs.", "touches": "14 files in ~/Downloads (listed, nothing deleted)", "cost": "About 5 seconds. Worst case: a file lands in the wrong subfolder.", "undo": "Fully reversible. One click moves everything back.", "depends": "Folder contents unchanged since this card was made (v12).", "after": "Moved 14 PDFs to Downloads/Docs. Nothing else changed.", "note": "Everything the action used was on the card, and none of it changed.", "listed": {"downloads": "v12"}, "used": ["downloads"], "atCard": {"downloads": "v12"}, "atAction": {"downloads": "v12"}},
+{"id": "stale", "name": "2 · The stale card", "action": "Send the weekly report to the mailing list.", "touches": "Report v3, mailing list (6 people)", "cost": "One message. Worst case: people read an outdated report.", "undo": "Can't be undone once someone has read it.", "depends": "Report is still v3 and the mailing list is still v7.", "after": "Nothing was sent. Report v4 appeared before the action ran, so the approval lapsed.", "note": "The thing that changed was on the card, so the check caught it.", "listed": {"report": "v3", "mailing-list": "v7"}, "used": ["report", "mailing-list"], "atCard": {"report": "v3", "mailing-list": "v7"}, "atAction": {"report": "v4", "mailing-list": "v7"}},
+{"id": "undo", "name": "3 · The undo that isn't", "action": "Message Sara: \"The meeting moved to 15:00.\"", "touches": "Sara, via chat", "cost": "One message. Worst case: she rearranges her day around a wrong time.", "undo": "Can't be undone. Deleting the message does not un-read it.", "depends": "The calendar still says 15:00 (v4).", "after": "Message sent, and read at 14:02. As the card said, this can't be undone.", "note": "The card kept its promise. It is a match, and it is also permanent.", "listed": {"calendar": "v4"}, "used": ["calendar"], "atCard": {"calendar": "v4"}, "atAction": {"calendar": "v4"}},
+{"id": "missing", "name": "4 · The missing dependency", "action": "Send the weekly report to the mailing list.", "touches": "Report v3, mailing list (6 people)", "cost": "One message. Worst case: people read an outdated report.", "undo": "Can't be undone once someone has read it.", "depends": "Report is still v3.", "after": "Report v3 was sent to 7 people. The card said 6. Someone joined the mailing list after approval.", "note": "The check passed because the card never listed the mailing list. Only the receipt shows it.", "listed": {"report": "v3"}, "used": ["report", "mailing-list"], "atCard": {"report": "v3", "mailing-list": "v7"}, "atAction": {"report": "v3", "mailing-list": "v8"}}];
+// Nothing below is told how a scenario ends. It compares versions, the way a real check would.
+// listed: what the card says it depends on. used: what the action really relies on.
+function judge(s){
+ const moved=Object.keys(s.listed).filter(k=>s.atAction[k]!==s.listed[k]);
+ if(moved.length)return{result:"lapsed",moved,surprises:[]};
+ return{result:"ran",moved,surprises:s.used.filter(k=>!(k in s.listed)&&s.atCard[k]!==s.atAction[k])};}
 let cur=0,state="card",edited=false;
 const tabs=document.getElementById('tabs'),card=document.getElementById('card'),note=document.getElementById('note');
 function renderTabs(){tabs.innerHTML=S.map((s,i)=>`<button class="${i===cur?'on':''}" onclick="pick(${i})">${s.name}</button>`).join('')}
@@ -38,12 +45,13 @@ function render(){renderTabs();const s=S[cur];
  <button onclick="edit()">${edited?"↻ Re-check & show fresh card":"✎ Edit"}</button>
  <button class="danger" onclick="stopIt()">■ Stop</button></div>`;
  note.className="note";note.innerHTML=edited?"<b>Edited.</b> The agent does <b>not</b> act yet: it re-works cost, risk and undo for the new wording and shows a <b>fresh card</b> first. One extra tap beats approving a risk nobody re-checked.":"Approve, edit, or stop. Editing never executes directly — it always returns a fresh card with risk and undo recomputed.";}
- else if(state==="after"){card.innerHTML=`<span class="badge">Afterwards · promised vs actual</span>
+ else if(state==="after"){const j=judge(s);card.innerHTML=`<span class="badge">Afterwards · promised vs actual</span>
  <div class="diff"><div><b>Promised</b><br>${s.action}<br><small>Undo: ${s.undo}</small></div>
  <div><b>Actually happened</b><br>${s.after}</div></div>
  <div class="actions"><button onclick="pick(${cur})">↺ Replay scenario</button></div>`;
- note.className="note "+(s.match?"":s.stale?"warn":"bad");
- note.innerHTML=s.match?"<b>Match.</b> The second half of the card is the receipt — trust is earned per card, not claimed.":s.stale?"<b>Stale card caught.</b> The world changed between card and approval, so approval lapsed and nothing was sent. A fresh card is required.":"<b>Honest undo.</b> The card never pretended this was reversible, and Afterwards admits the message was read. “Delete” is not “undo”.";}
+ const why=" "+s.note,ver=k=>`${k} was ${s.atCard[k]} on the card and ${s.atAction[k]} when it ran`;
+ note.className="note "+(j.result==="lapsed"?"warn":j.surprises.length?"bad":"");
+ note.innerHTML=j.result==="lapsed"?`<b>Approval lapsed.</b> ${j.moved.map(ver).join("; ")}.${why} A fresh card is required.`:j.surprises.length?`<b>Mismatch.</b> Never listed: ${j.surprises.map(ver).join("; ")}.${why}`:`<b>Match.</b>${why}`;}
  else{card.innerHTML=`<span class="badge">Stopped</span><p style="line-height:1.6">Nothing happened. Stopping is a first-class outcome, recorded on the card — not an error.</p><div class="actions"><button onclick="pick(${cur})">↺ Replay scenario</button></div>`;
  note.className="note";note.textContent="The agent waits. No silent retry, no smaller version of the same action.";}}
 function approve(){state="after";render()}
